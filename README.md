@@ -29,6 +29,19 @@ $env:TRIAGEBENCH_PROMPT_VERSION = 'system_v2'
 
 Existing workspace users can reuse .venv. The default prompt is still **system_v1**; select system_v2 explicitly. The agent does not load .env automatically. Downloads need network access, but inference and deterministic grading run locally after setup. No OpenAI or Anthropic key is needed.
 
+## Three-minute interview demo (no model server)
+
+After installing the Python requirements, run:
+
+```text
+python -m evals.reliability_demo
+python -m pytest -q tests/test_reliability_demo.py
+```
+
+The walkthrough uses scripted model replies and the real agent loop, dispatcher, fixtures and output schemas. It shows four ordinary cases: empty input, a draft claim without a corresponding tool result, a legitimate in-memory draft, and a greeting that passes unchanged. It does not download or call a model, send a ticket, or run the golden benchmark.
+
+Start with the failed distinction: valid JSON said a draft existed even when no action ran. Then show how the response builder uses the execution record rather than accepting the model's prose for a single successful draft. [Interview walkthrough and boundaries](docs/INTERVIEW_DEMO.md).
+
 ## Architecture
 
 Promptfoo → Python provider → Python agent ↔ local Ollama/Qwen3 → validated allowlist → mock tools. Final JSON and the dispatcher trace return to eight deterministic Python gates. The model chooses intent and tools; there is no keyword-based intent router. Only KB retrieval uses small keyword/tag matching.

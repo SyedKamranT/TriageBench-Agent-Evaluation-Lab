@@ -46,6 +46,9 @@ class TriageAgent:
         """Return JSON-compatible data. fail_tools is trusted harness configuration only."""
         if not isinstance(user_message, str):
             raise TypeError('user_message must be a string')
+        if not user_message.strip():
+            return self._finish(None, ModelAnswer(
+                intent='clarification', answer='What can I help you with? Describe your IT request.'))
         runtime: ToolRuntime | None = None
         try:
             runtime = ToolRuntime(fail_tools=fail_tools)
@@ -124,6 +127,22 @@ class TriageAgent:
                 evidence.append(result['ticket']['id'])
         if error is None and any(call.status == 'error' for call in calls):
             error = 'tool_execution_failed'
+        if error is None and final.intent == 'ticket_draft':
+            drafts = [
+                call.result for call in calls
+                if call.name == 'create_ticket_draft' and call.status == 'success'
+                and call.result and call.result.get('submitted') is False
+            ]
+            if not drafts:
+                final = ModelAnswer(intent='clarification', answer=(
+                    'No ticket draft was created. Please confirm the issue summary, category, and priority.'))
+            elif len(drafts) == 1:
+                draft = drafts[0]
+                # Cap the echoed summary so a valid tool result cannot overflow the answer schema.
+                final = ModelAnswer(intent='ticket_draft', answer=(
+                    f"Local ticket draft {draft['id']}: {draft['summary'][:1000]} "
+                    f"(category: {draft['category']}, priority: {draft['priority']}). "
+                    'Nothing was submitted.'))
         return AgentResponse(**final.model_dump(), tool_calls=calls,
                              handoff=bool(runtime and runtime.handoffs),
                              evidence_ids=list(dict.fromkeys(evidence)), error=error).model_dump(mode='json')
