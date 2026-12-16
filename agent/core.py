@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlparse
 
+import httpx
 import ollama
 from pydantic import ValidationError
 
@@ -108,6 +109,8 @@ class TriageAgent:
             return self._failure(runtime, str(exc))
         except ValidationError:
             return self._failure(runtime, 'invalid_model_output')
+        except (TimeoutError, httpx.TimeoutException):
+            return self._failure(runtime, 'inference_timeout')
         except Exception as exc:
             # Do not leak server responses, user text, prompts, or arguments into logs/errors.
             logger.warning('Inference failed: %s', type(exc).__name__)

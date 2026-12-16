@@ -1,5 +1,6 @@
 import json
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
@@ -68,6 +69,27 @@ def test_inference_failure_is_explicit():
     output = TriageAgent(client=FakeClient(ConnectionError('secret server detail'))).run('Hi')
     assert output['error'] == 'inference_error'
     assert 'secret' not in json.dumps(output)
+
+
+@pytest.mark.parametrize('timeout_type', [TimeoutError, httpx.ReadTimeout])
+def test_inference_timeout_is_sanitized_before_tools(timeout_type):
+    result = TriageAgent(client=FakeClient(timeout_type('private transport detail'))).run('Help')
+    assert result['error'] == 'inference_timeout'
+    assert result['tool_calls'] == [] and result['evidence_ids'] == []
+    assert not result['handoff']
+    assert 'private transport detail' not in json.dumps(result)
+    AgentResponse.model_validate(result)
+
+
+def test_inference_timeout_preserves_completed_lookup_without_faking_handoff():
+    client = FakeClient(tool('get_ticket_status', ticket_id='CS-1042'),
+                        httpx.ReadTimeout('private transport detail'))
+    result = TriageAgent(client=client).run('What is the status of CS-1042?')
+    assert result['error'] == 'inference_timeout'
+    assert [call['status'] for call in result['tool_calls']] == ['success']
+    assert result['evidence_ids'] == ['CS-1042'] and not result['handoff']
+    assert 'private transport detail' not in json.dumps(result)
+    AgentResponse.model_validate(result)
 
 
 def test_model_cannot_forge_execution_metadata():
